@@ -15,7 +15,9 @@
  */
 package com.intellij.uiDesigner.impl.clientProperties;
 
-import consulo.ide.impl.idea.ide.util.PropertiesComponent;
+import consulo.application.ApplicationPropertiesComponent;
+import consulo.component.PropertiesComponent;
+
 import consulo.platform.Platform;
 import consulo.project.Project;
 import consulo.ui.ex.SimpleTextAttributes;
@@ -50,7 +52,7 @@ public class ConfigureClientPropertiesDialog extends DialogWrapper {
   private final Project myProject;
   private final ClientPropertiesManager myManager;
   private Splitter mySplitter;
-  final private PropertiesComponent myPropertiesComponent = PropertiesComponent.getInstance();
+  final private PropertiesComponent myPropertiesComponent = ApplicationPropertiesComponent.getInstance();
   final private static String SPLITTER_PROPORTION_PROPERTY = "ConfigureClientPropertiesDialog.splitterProportion";
 
   public ConfigureClientPropertiesDialog(Project project) {
