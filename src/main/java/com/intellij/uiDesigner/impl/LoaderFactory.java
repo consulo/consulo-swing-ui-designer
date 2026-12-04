@@ -20,7 +20,6 @@ import consulo.annotation.component.ComponentScope;
 import consulo.annotation.component.ServiceAPI;
 import consulo.annotation.component.ServiceImpl;
 import consulo.component.messagebus.MessageBusConnection;
-import consulo.disposer.Disposable;
 import consulo.disposer.Disposer;
 import consulo.ide.ServiceManager;
 import consulo.language.util.ModuleUtilCore;
@@ -30,7 +29,7 @@ import consulo.module.content.layer.event.ModuleRootAdapter;
 import consulo.module.content.layer.event.ModuleRootEvent;
 import consulo.module.content.layer.event.ModuleRootListener;
 import consulo.project.Project;
-import consulo.util.collection.ContainerUtil;
+import consulo.util.collection.Maps;
 import consulo.util.io.ClassPathUtil;
 import consulo.util.lang.StringUtil;
 import consulo.util.nodep.classloader.UrlClassLoader;
@@ -55,165 +54,136 @@ import java.util.*;
 @Singleton
 @ServiceAPI(ComponentScope.PROJECT)
 @ServiceImpl
-public final class LoaderFactory
-{
-	private final Project myProject;
+public final class LoaderFactory {
+    private final Project myProject;
 
-	private final Map<consulo.module.Module, ClassLoader> myModule2ClassLoader;
-	private ClassLoader myProjectClassLoader = null;
-	private final MessageBusConnection myConnection;
+    private final Map<Module, ClassLoader> myModule2ClassLoader;
+    private ClassLoader myProjectClassLoader = null;
+    private final MessageBusConnection myConnection;
 
-	public static LoaderFactory getInstance(Project project)
-	{
-		return ServiceManager.getService(project, LoaderFactory.class);
-	}
+    public static LoaderFactory getInstance(Project project) {
+        return ServiceManager.getService(project, LoaderFactory.class);
+    }
 
-	@Inject
-	public LoaderFactory(Project project)
-	{
-		myProject = project;
-		myModule2ClassLoader = ContainerUtil.createWeakMap();
-		myConnection = myProject.getMessageBus().connect();
-		myConnection.subscribe(ModuleRootListener.class, new ModuleRootAdapter()
-		{
-			public void rootsChanged(ModuleRootEvent event)
-			{
-				clearClassLoaderCache();
-			}
-		});
+    @Inject
+    public LoaderFactory(Project project) {
+        myProject = project;
+        myModule2ClassLoader = Maps.newWeakHashMap();
+        myConnection = myProject.getMessageBus().connect();
+        myConnection.subscribe(
+            ModuleRootListener.class,
+            new ModuleRootAdapter() {
+                @Override
+                public void rootsChanged(ModuleRootEvent event) {
+                    clearClassLoaderCache();
+                }
+            }
+        );
 
-		Disposer.register(project, new Disposable()
-		{
-			public void dispose()
-			{
-				myConnection.disconnect();
-				myModule2ClassLoader.clear();
-			}
-		});
-	}
+        Disposer.register(
+            project,
+            () -> {
+                myConnection.disconnect();
+                myModule2ClassLoader.clear();
+            }
+        );
+    }
 
-	@Nonnull
-	public ClassLoader getLoader(VirtualFile formFile)
-	{
-		consulo.module.Module module = ModuleUtilCore.findModuleForFile(formFile, myProject);
-		if(module == null)
-		{
-			return getClass().getClassLoader();
-		}
+    @Nonnull
+    public ClassLoader getLoader(VirtualFile formFile) {
+        Module module = ModuleUtilCore.findModuleForFile(formFile, myProject);
+        if (module == null) {
+            return getClass().getClassLoader();
+        }
 
-		return getLoader(module);
-	}
+        return getLoader(module);
+    }
 
-	public ClassLoader getLoader(Module module)
-	{
-		ClassLoader cachedLoader = myModule2ClassLoader.get(module);
-		if(cachedLoader != null)
-		{
-			return cachedLoader;
-		}
+    public ClassLoader getLoader(Module module) {
+        ClassLoader cachedLoader = myModule2ClassLoader.get(module);
+        if (cachedLoader != null) {
+            return cachedLoader;
+        }
 
-		String runClasspath = OrderEnumerator.orderEntries(module).recursively().getPathsList().getPathsString();
+        String runClasspath = OrderEnumerator.orderEntries(module).recursively().getPathsList().getPathsString();
 
-		ClassLoader classLoader = createClassLoader(runClasspath, module.getName());
+        ClassLoader classLoader = createClassLoader(runClasspath, module.getName());
 
-		myModule2ClassLoader.put(module, classLoader);
+        myModule2ClassLoader.put(module, classLoader);
 
-		return classLoader;
-	}
+        return classLoader;
+    }
 
-	@Nonnull
-	public ClassLoader getProjectClassLoader()
-	{
-		if(myProjectClassLoader == null)
-		{
-			String runClasspath = OrderEnumerator.orderEntries(myProject).withoutSdk().getPathsList().getPathsString();
-			myProjectClassLoader = createClassLoader(runClasspath, "<project>");
-		}
-		return myProjectClassLoader;
-	}
+    @Nonnull
+    public ClassLoader getProjectClassLoader() {
+        if (myProjectClassLoader == null) {
+            String runClasspath = OrderEnumerator.orderEntries(myProject).withoutSdk().getPathsList().getPathsString();
+            myProjectClassLoader = createClassLoader(runClasspath, "<project>");
+        }
+        return myProjectClassLoader;
+    }
 
-	private static ClassLoader createClassLoader(String runClasspath, String moduleName)
-	{
-		ArrayList<URL> urls = new ArrayList<>();
-		VirtualFileManager manager = VirtualFileManager.getInstance();
-		StringTokenizer tokenizer = new StringTokenizer(runClasspath, File.pathSeparator);
-		while(tokenizer.hasMoreTokens())
-		{
-			String s = tokenizer.nextToken();
-			try
-			{
-				VirtualFile vFile = manager.findFileByUrl(VirtualFileUtil.pathToUrl(s));
+    private static ClassLoader createClassLoader(String runClasspath, String moduleName) {
+        List<URL> urls = new ArrayList<>();
+        VirtualFileManager manager = VirtualFileManager.getInstance();
+        StringTokenizer tokenizer = new StringTokenizer(runClasspath, File.pathSeparator);
+        while (tokenizer.hasMoreTokens()) {
+            String s = tokenizer.nextToken();
+            try {
+                VirtualFile vFile = manager.findFileByUrl(VirtualFileUtil.pathToUrl(s));
 
-				VirtualFile archiveFile = ArchiveVfsUtil.getVirtualFileForArchive(vFile);
-				if(archiveFile != null)
-				{
-					urls.add(new File(archiveFile.getCanonicalPath()).toURI().toURL());
-				}
-				else
-				{
-					urls.add(new File(s).toURI().toURL());
-				}
-			}
-			catch(Exception e)
-			{
-				// ignore ?
-			}
-		}
+                VirtualFile archiveFile = ArchiveVfsUtil.getVirtualFileForArchive(vFile);
+                if (archiveFile != null) {
+                    urls.add(new File(archiveFile.getCanonicalPath()).toURI().toURL());
+                }
+                else {
+                    urls.add(new File(s).toURI().toURL());
+                }
+            }
+            catch (Exception _) {
+                // ignore ?
+            }
+        }
 
-		try
-		{
-			urls.add(new File(ClassPathUtil.getJarPathForClass(Spacer.class)).toURI().toURL());
-		}
-		catch(MalformedURLException ignored)
-		{
-		}
+        try {
+            urls.add(new File(ClassPathUtil.getJarPathForClass(Spacer.class)).toURI().toURL());
+        }
+        catch (MalformedURLException ignored) {
+        }
 
-		try
-		{
-			urls.add(new File(ClassPathUtil.getJarPathForClass(StringUtil.class)).toURI().toURL());
-		}
-		catch(MalformedURLException ignored)
-		{
-		}
+        try {
+            urls.add(new File(ClassPathUtil.getJarPathForClass(StringUtil.class)).toURI().toURL());
+        }
+        catch (MalformedURLException ignored) {
+        }
 
-		return new DesignTimeClassLoader(urls, LoaderFactory.class.getClassLoader(), moduleName);
-	}
+        return new DesignTimeClassLoader(urls, LoaderFactory.class.getClassLoader(), moduleName);
+    }
 
-	public void clearClassLoaderCache()
-	{
-		// clear classes with invalid classloader from UIManager cache
-		UIDefaults uiDefaults = UIManager.getDefaults();
-		for(Iterator it = uiDefaults.keySet().iterator(); it.hasNext(); )
-		{
-			Object key = it.next();
-			Object value = uiDefaults.get(key);
-			if(value instanceof Class)
-			{
-				ClassLoader loader = ((Class) value).getClassLoader();
-				if(loader instanceof DesignTimeClassLoader)
-				{
-					it.remove();
-				}
-			}
-		}
-		myModule2ClassLoader.clear();
-		myProjectClassLoader = null;
-	}
+    public void clearClassLoaderCache() {
+        // clear classes with invalid classloader from UIManager cache
+        UIDefaults uiDefaults = UIManager.getDefaults();
+        for (Iterator it = uiDefaults.keySet().iterator(); it.hasNext(); ) {
+            Object key = it.next();
+            if (uiDefaults.get(key) instanceof Class<?> clazz && clazz.getClassLoader() instanceof DesignTimeClassLoader) {
+                it.remove();
+            }
+        }
+        myModule2ClassLoader.clear();
+        myProjectClassLoader = null;
+    }
 
-	private static class DesignTimeClassLoader extends UrlClassLoader
-	{
-		private final String myModuleName;
+    private static class DesignTimeClassLoader extends UrlClassLoader {
+        private final String myModuleName;
 
-		public DesignTimeClassLoader(List<URL> urls, ClassLoader parent, String moduleName)
-		{
-			super(build().urls(urls).parent(parent));
-			myModuleName = moduleName;
-		}
+        public DesignTimeClassLoader(List<URL> urls, ClassLoader parent, String moduleName) {
+            super(build().urls(urls).parent(parent));
+            myModuleName = moduleName;
+        }
 
-		@Override
-		public String toString()
-		{
-			return "DesignTimeClassLoader:" + myModuleName;
-		}
-	}
+        @Override
+        public String toString() {
+            return "DesignTimeClassLoader:" + myModuleName;
+        }
+    }
 }
