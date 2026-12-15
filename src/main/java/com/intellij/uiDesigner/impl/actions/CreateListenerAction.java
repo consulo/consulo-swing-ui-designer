@@ -15,6 +15,7 @@
  */
 package com.intellij.uiDesigner.impl.actions;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.java.impl.codeInsight.generation.OverrideImplementUtil;
 import com.intellij.java.language.psi.*;
 import com.intellij.java.language.psi.codeStyle.JavaCodeStyleManager;
@@ -233,8 +234,7 @@ public class CreateListenerAction extends AbstractGuiEditorAction {
         });
         PsiClass newClass = newClassRef.get();
         SmartPsiElementPointer ptr = SmartPointerManager.getInstance(myClass.getProject()).createSmartPsiElementPointer(newClass);
-        newClass.navigate(true);
-        IdeFocusManager.findInstance().doWhenFocusSettlesDown(() -> {
+        NavigationRunner.navigate(myClass.getProject(), newClass, true).whenComplete((navigationResult, navigationError) -> IdeFocusManager.findInstance().doWhenFocusSettlesDown(() -> {
           PsiClass newClass1 = (PsiClass)ptr.getElement();
           Editor editor = DataManager.getInstance().getDataContext().getData(PlatformDataKeys.EDITOR);
           if (editor != null && newClass1 != null) {
@@ -249,7 +249,7 @@ public class CreateListenerAction extends AbstractGuiEditorAction {
                 }
               });
           }
-        });
+        }));
       }
       catch (consulo.language.util.IncorrectOperationException ex) {
         LOG.error(ex);

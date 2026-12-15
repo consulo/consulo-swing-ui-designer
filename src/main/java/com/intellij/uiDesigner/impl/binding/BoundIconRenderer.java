@@ -117,17 +117,21 @@ public class BoundIconRenderer extends GutterIconRenderer
 						return;
 					}
 					Project project = myElement.getProject();
-					FileEditor[] editors = FileEditorManager.getInstance(project).openFile(virtualFile, true);
-					if(myElement instanceof PsiField field)
+					String fieldName = myElement instanceof PsiField field ? field.getName() : null;
+					FileEditorManager.getInstance(project).openFileAsync(virtualFile, true).whenCompleteAsync((result, error) ->
 					{
-						for(FileEditor editor : editors)
+						if(error != null || result == null || fieldName == null)
+						{
+							return;
+						}
+						for(FileEditor editor : result.getEditors())
 						{
 							if(editor instanceof UIFormEditor formEditor)
 							{
-								formEditor.selectComponent(field.getName());
+								formEditor.selectComponent(fieldName);
 							}
 						}
-					}
+					}, project.getUIAccess());
 				}
 			}
 		};

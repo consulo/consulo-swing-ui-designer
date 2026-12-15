@@ -16,6 +16,7 @@
 
 package com.intellij.uiDesigner.impl.propertyInspector.properties;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.java.language.psi.*;
 import com.intellij.uiDesigner.compiler.AsmCodeGenerator;
 import com.intellij.uiDesigner.compiler.Utils;
@@ -229,7 +230,7 @@ public class CustomCreateProperty extends Property<RadComponent, Boolean>
                     PsiComment comment = PsiTreeUtil.getChildOfType(body, PsiComment.class);
                     if(comment != null)
                     {
-                        OpenFileDescriptorFactory.getInstance(comment.getProject()).builder(vFile).offset(comment.getTextOffset()).build().navigate(true);
+                        NavigationRunner.navigate(comment.getProject(), OpenFileDescriptorFactory.getInstance(comment.getProject()).builder(vFile).offset(comment.getTextOffset()).build(), true);
                     }
                 }
             });

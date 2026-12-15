@@ -16,6 +16,7 @@
 
 package com.intellij.uiDesigner.impl.designSurface;
 
+import consulo.navigation.NavigationRunner;
 import com.intellij.java.analysis.impl.psi.controlFlow.DefUseUtil;
 import com.intellij.java.language.impl.psi.presentation.java.ClassPresentationUtil;
 import com.intellij.java.language.psi.*;
@@ -203,7 +204,7 @@ public class ListenerNavigateButton extends JButton implements ActionListener {
         @Override
         public void actionPerformed(AnActionEvent e) {
             if (myElement instanceof Navigatable) {
-                ((Navigatable) myElement).navigate(true);
+                NavigationRunner.navigate(myElement.getProject(), (Navigatable) myElement, true);
             }
         }
 

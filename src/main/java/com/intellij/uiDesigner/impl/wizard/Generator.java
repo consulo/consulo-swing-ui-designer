@@ -452,7 +452,7 @@ public final class Generator
 
 			OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(setData.getProject()).builder(setData.getContainingFile().getVirtualFile()).offset(setData.getTextOffset())
 					.build();
-			FileEditorManager.getInstance(data.myProject).openTextEditor(descriptor, true);
+			FileEditorManager.getInstance(data.myProject).openTextEditorAsync(descriptor, true);
 		}
 		catch(IncorrectOperationException e)
 		{

@@ -15,6 +15,10 @@
  */
 package com.intellij.uiDesigner.impl.editor;
 
+import consulo.ui.annotation.RequiredUIAccess;
+import consulo.application.concurrent.coroutine.ReadLock;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.fileEditor.FileEditorRequest;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.impl.GuiFormFileType;
 import consulo.annotation.component.ExtensionImpl;
@@ -35,24 +39,29 @@ import org.jdom.Element;
 import jakarta.annotation.Nonnull;
 
 @ExtensionImpl
-public final class UIFormEditorProvider implements FileEditorProvider, DumbAware
+public final class UIFormEditorProvider implements FileEditorProvider<FileEditorRequest<VirtualFile>>, DumbAware
 {
 	private static final Logger LOG = Logger.getInstance(UIFormEditorProvider.class);
 
 	@Override
-	public boolean accept(@Nonnull Project project, @Nonnull VirtualFile file)
+	public Coroutine<FileEditorRequest<VirtualFile>, FileEditorRequest<VirtualFile>> acceptAsync()
+	{
+		return Coroutine.first(ReadLock.<FileEditorRequest<VirtualFile>, FileEditorRequest<VirtualFile>>apply(request -> accept(request.project(), request.file()) ? request : null));
+	}
+
+	private static boolean accept(@Nonnull Project project, @Nonnull VirtualFile file)
 	{
 		return file.getFileType() == GuiFormFileType.INSTANCE &&
 				!GuiFormFileType.INSTANCE.isBinary() &&
-				(ModuleUtilCore.findModuleForFile(file, project) != null || file instanceof LightVirtualFile);
+				(file instanceof LightVirtualFile || ModuleUtilCore.findModuleForFile(file, project) != null);
 	}
 
 	@Override
 	@Nonnull
-	public FileEditor createEditor(@Nonnull Project project, @Nonnull VirtualFile file)
+	@RequiredUIAccess
+	public FileEditor create(@Nonnull FileEditorRequest<VirtualFile> request)
 	{
-		LOG.assertTrue(accept(project, file));
-		return new UIFormEditor(project, file);
+		return new UIFormEditor(request.project(), request.file());
 	}
 
 	@Override

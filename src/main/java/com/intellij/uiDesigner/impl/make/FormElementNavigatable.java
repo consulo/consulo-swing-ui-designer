@@ -15,6 +15,10 @@
  */
 package com.intellij.uiDesigner.impl.make;
 
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
 import com.intellij.uiDesigner.impl.editor.UIFormEditor;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.fileEditor.FileEditor;
@@ -47,39 +51,35 @@ public class FormElementNavigatable implements Navigatable
 	}
 
 	@Override
-    @RequiredReadAction
-    public void navigate(boolean requestFocus)
+	public Coroutine<NavigationRequest, NavigationResult> navigateAsync()
 	{
-		if(!myVirtualFile.isValid())
-		{
-			return;
-		}
-		OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(myProject).builder(myVirtualFile).build();
-		List<FileEditor> fileEditors = FileEditorManager.getInstance(myProject).openEditor(descriptor, requestFocus);
-		if(myComponentId != null)
-		{
-			for(FileEditor editor : fileEditors)
+		return Navigatable.uiNavigation(request -> {
+			if(!myVirtualFile.isValid())
 			{
-				if(editor instanceof UIFormEditor)
-				{
-					((UIFormEditor) editor).selectComponentById(myComponentId);
-					break;
-				}
+				return;
 			}
-		}
+			OpenFileDescriptor descriptor = OpenFileDescriptorFactory.getInstance(myProject).builder(myVirtualFile).build();
+			FileEditorManager.getInstance(myProject).openEditorAsync(descriptor, request.requestFocus()).whenCompleteAsync((result, error) -> {
+				if(error != null || result == null || myComponentId == null)
+				{
+					return;
+				}
+				for(FileEditor editor : result.getEditors())
+				{
+					if(editor instanceof UIFormEditor)
+					{
+						((UIFormEditor) editor).selectComponentById(myComponentId);
+						break;
+					}
+				}
+			}, myProject.getUIAccess());
+		});
 	}
 
 	@Override
-    @RequiredReadAction
-    public boolean canNavigate()
+	public NavigateOptions calcNavigateOptions()
 	{
-		return myVirtualFile.isValid();
+		return NavigateOptions.of(myVirtualFile.isValid(), myVirtualFile.isValid());
 	}
 
-	@Override
-    @RequiredReadAction
-    public boolean canNavigateToSource()
-	{
-		return myVirtualFile.isValid();
-	}
 }

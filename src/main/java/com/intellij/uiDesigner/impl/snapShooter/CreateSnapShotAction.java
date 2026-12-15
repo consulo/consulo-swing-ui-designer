@@ -270,7 +270,7 @@ public class CreateSnapShotAction extends AnAction implements AnActionWithSyncUp
                             formFile = (PsiFile) dir.add(formFile);
                             formFile.getVirtualFile().setCharset(CharsetToolkit.UTF8_CHARSET);
                             formFile.getViewProvider().getDocument().setText(snapshot1);
-                            view.selectElement(formFile);
+                            view.selectElement(formFile, null);
                         }
                         catch (IncorrectOperationException ex) {
                             Messages.showMessageDialog(

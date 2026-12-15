@@ -15,6 +15,12 @@
  */
 package com.intellij.uiDesigner.impl.projectView;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import com.intellij.java.impl.ide.projectView.impl.nodes.ClassTreeNode;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.uiDesigner.impl.GuiFormFileType;
@@ -72,18 +78,17 @@ public class FormNode extends ProjectViewNode<Form>{
     }
   }
 
-  public void navigate(boolean requestFocus) {
-    getValue().navigate(requestFocus);
+  @Override
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    Form value = getValue();
+    return value != null ? value.navigateAsync() : Navigatable.noNavigation();
   }
 
-  public boolean canNavigate() {
+  @Override
+  @RequiredReadAction
+  public NavigateOptions calcNavigateOptions() {
     Form value = getValue();
-    return value != null && value.canNavigate();
-  }
-
-  public boolean canNavigateToSource() {
-    Form value = getValue();
-    return value != null && value.canNavigateToSource();
+    return value != null ? value.calcNavigateOptions() : NavigateOptions.NONE;
   }
 
   public String getToolTip() {

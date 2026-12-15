@@ -15,6 +15,11 @@
  */
 package com.intellij.uiDesigner.impl.projectView;
 
+import consulo.navigation.NavigationRunner;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
 import com.intellij.java.language.psi.PsiClass;
 import com.intellij.uiDesigner.impl.binding.FormClassIndex;
 import consulo.annotation.access.RequiredReadAction;
@@ -70,31 +75,29 @@ public class Form implements Navigatable {
   }
 
   @Override
+  public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+    return Navigatable.uiNavigation(request -> {
+      for (PsiFile psiFile : myFormFiles) {
+        if (psiFile != null && psiFile.isValid()) {
+          NavigationRunner.navigate(psiFile, request);
+        }
+      }
+    });
+  }
+
+  @Override
   @RequiredReadAction
-  public void navigate(boolean requestFocus) {
+  public NavigateOptions calcNavigateOptions() {
+    boolean canNavigate = false;
+    boolean canNavigateToSource = false;
     for (PsiFile psiFile : myFormFiles) {
-      if (psiFile != null && psiFile.canNavigate()) {
-        psiFile.navigate(requestFocus);
+      if (psiFile != null) {
+        NavigateOptions options = psiFile.calcNavigateOptions();
+        canNavigate |= options.canNavigate();
+        canNavigateToSource |= options.canNavigateToSource();
       }
     }
-  }
-
-  @Override
-  @RequiredReadAction
-  public boolean canNavigateToSource() {
-    for (PsiFile psiFile : myFormFiles) {
-      if (psiFile != null && psiFile.canNavigateToSource()) return true;
-    }
-    return false;
-  }
-
-  @Override
-  @RequiredReadAction
-  public boolean canNavigate() {
-    for (PsiFile psiFile : myFormFiles) {
-      if (psiFile != null && psiFile.canNavigate()) return true;
-    }
-    return false;
+    return NavigateOptions.of(canNavigate, canNavigateToSource);
   }
 
   @RequiredReadAction
