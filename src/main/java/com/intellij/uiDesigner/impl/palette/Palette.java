@@ -48,7 +48,6 @@ import consulo.ui.style.StyleManager;
 import consulo.uiDesigner.impl.localize.UIDesignerLocalize;
 import consulo.util.collection.Lists;
 import consulo.util.jdom.JDOMUtil;
-import consulo.util.lang.function.Condition;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.inject.Inject;
@@ -67,6 +66,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * @author Anton Katilin
@@ -718,7 +718,7 @@ public final class Palette implements PersistentStateComponent<Element>, Disposa
                         // no menu editing yet
                         continue;
                     }
-                    Condition<RadComponent> filter = null;
+                    Predicate<RadComponent> filter = null;
                     if (name.equals(SwingProperties.LABEL_FOR)) {
                         filter = t -> {
                             ComponentItem item = getItem(t.getComponentClassName());

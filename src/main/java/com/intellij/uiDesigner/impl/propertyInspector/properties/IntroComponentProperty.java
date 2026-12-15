@@ -27,91 +27,99 @@ import com.intellij.uiDesigner.impl.radComponents.RadComponent;
 import com.intellij.uiDesigner.impl.radComponents.RadRootContainer;
 import com.intellij.uiDesigner.impl.radComponents.RadScrollPane;
 import com.intellij.uiDesigner.impl.snapShooter.SnapshotContext;
-import consulo.util.lang.function.Condition;
-import org.jetbrains.annotations.NonNls;
 import jakarta.annotation.Nonnull;
 
 import javax.swing.*;
-import java.awt.*;
 import java.lang.reflect.Method;
+import java.util.function.Predicate;
 
 /**
  * The value of the property is the string ID of the referenced component.
+ *
  * @author yole
  */
 public class IntroComponentProperty extends IntrospectedProperty<String> {
-  private final ComponentRenderer myRenderer = new ComponentRenderer();
-  private ComponentEditor myEditor;
-  @NonNls private static final String CLIENT_PROPERTY_KEY_PREFIX = "IntroComponentProperty_";
-  private final Class myPropertyType;
-  private final Condition<RadComponent> myFilter;
+    private static final String CLIENT_PROPERTY_KEY_PREFIX = "IntroComponentProperty_";
 
-  public IntroComponentProperty(String name,
-                                Method readMethod,
-                                Method writeMethod,
-                                Class propertyType,
-                                Condition<RadComponent> filter,
-                                boolean storeAsClient) {
-    super(name, readMethod, writeMethod, storeAsClient);
-    myPropertyType = propertyType;
-    myFilter = filter;
-  }
+    private final ComponentRenderer myRenderer = new ComponentRenderer();
+    private ComponentEditor myEditor;
+    private final Class myPropertyType;
+    private final Predicate<RadComponent> myFilter;
 
-  @Nonnull
-  public PropertyRenderer<String> getRenderer() {
-    return myRenderer;
-  }
-
-  public PropertyEditor<String> getEditor() {
-    if (myEditor == null) {
-      myEditor = new ComponentEditor(myPropertyType, myFilter);
+    public IntroComponentProperty(
+        String name,
+        Method readMethod,
+        Method writeMethod,
+        Class propertyType,
+        Predicate<RadComponent> filter,
+        boolean storeAsClient
+    ) {
+        super(name, readMethod, writeMethod, storeAsClient);
+        myPropertyType = propertyType;
+        myFilter = filter;
     }
-    return myEditor;
-  }
 
-  @Override public String getValue(RadComponent component) {
-    return (String) component.getDelegee().getClientProperty(CLIENT_PROPERTY_KEY_PREFIX + getName());
-  }
-
-  @Override protected void setValueImpl(RadComponent component, String value) throws Exception {
-    component.getDelegee().putClientProperty(CLIENT_PROPERTY_KEY_PREFIX + getName(), value);
-    if (getName().equals(SwingProperties.LABEL_FOR) && !component.isLoadingProperties() && component.getModule() != null) {
-      updateLabelForBinding(component);
+    @Nonnull
+    @Override
+    public PropertyRenderer<String> getRenderer() {
+        return myRenderer;
     }
-  }
 
-  void updateLabelForBinding(RadComponent component) {
-    String value = getValue(component);
-    String text = FormInspectionUtil.getText(component.getModule(), component);
-    if (text != null && value != null) {
-      RadRootContainer root = (RadRootContainer) FormEditingUtil.getRoot(component);
-      if (root != null) {
-        RadComponent valueComponent = (RadComponent)FormEditingUtil.findComponent(root, value);
-        if (valueComponent != null) {
-          if (valueComponent instanceof RadScrollPane && ((RadScrollPane) valueComponent).getComponentCount() == 1) {
-            valueComponent = ((RadScrollPane) valueComponent).getComponent(0);
-          }
-          BindingProperty.checkCreateBindingFromText(valueComponent, text);
+    @Override
+    public PropertyEditor<String> getEditor() {
+        if (myEditor == null) {
+            myEditor = new ComponentEditor(myPropertyType, myFilter);
         }
-      }
+        return myEditor;
     }
-  }
 
-  @Override public void resetValue(RadComponent component) throws Exception {
-    setValue(component, null);
-    markTopmostModified(component, false);
-  }
+    @Override
+    public String getValue(RadComponent component) {
+        return (String) component.getDelegee().getClientProperty(CLIENT_PROPERTY_KEY_PREFIX + getName());
+    }
 
-  @Override public void importSnapshotValue(SnapshotContext context, JComponent component, RadComponent radComponent) {
-    Component value;
-    try {
-      value = (Component) myReadMethod.invoke(component, EMPTY_OBJECT_ARRAY);
+    @Override
+    protected void setValueImpl(RadComponent component, String value) throws Exception {
+        component.getDelegee().putClientProperty(CLIENT_PROPERTY_KEY_PREFIX + getName(), value);
+        if (getName().equals(SwingProperties.LABEL_FOR) && !component.isLoadingProperties() && component.getModule() != null) {
+            updateLabelForBinding(component);
+        }
     }
-    catch (Exception e) {
-      return;
+
+    void updateLabelForBinding(RadComponent component) {
+        String value = getValue(component);
+        String text = FormInspectionUtil.getText(component.getModule(), component);
+        if (text != null && value != null) {
+            RadRootContainer root = (RadRootContainer) FormEditingUtil.getRoot(component);
+            if (root != null) {
+                RadComponent valueComponent = (RadComponent) FormEditingUtil.findComponent(root, value);
+                if (valueComponent != null) {
+                    if (valueComponent instanceof RadScrollPane scrollPane && scrollPane.getComponentCount() == 1) {
+                        valueComponent = scrollPane.getComponent(0);
+                    }
+                    BindingProperty.checkCreateBindingFromText(valueComponent, text);
+                }
+            }
+        }
     }
-    if (value != null && value instanceof JComponent) {
-      context.registerComponentProperty(component, getName(), (JComponent) value);
+
+    @Override
+    public void resetValue(RadComponent component) throws Exception {
+        setValue(component, null);
+        markTopmostModified(component, false);
     }
-  }
+
+    @Override
+    public void importSnapshotValue(SnapshotContext context, JComponent component, RadComponent radComponent) {
+        Object value;
+        try {
+            value = myReadMethod.invoke(component, EMPTY_OBJECT_ARRAY);
+        }
+        catch (Exception ignore) {
+            return;
+        }
+        if (value instanceof JComponent jComponent) {
+            context.registerComponentProperty(component, getName(), jComponent);
+        }
+    }
 }

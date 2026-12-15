@@ -23,17 +23,13 @@ import com.intellij.lang.properties.PropertiesReferenceManager;
 import com.intellij.lang.properties.PropertiesUtil;
 import com.intellij.lang.properties.psi.PropertiesFile;
 import com.intellij.lang.properties.psi.Property;
+import com.intellij.uiDesigner.compiler.AsmCodeGenerator;
 import com.intellij.uiDesigner.impl.FormEditingUtil;
 import com.intellij.uiDesigner.impl.StringDescriptorManager;
-import com.intellij.uiDesigner.impl.UIDesignerBundle;
 import com.intellij.uiDesigner.impl.binding.FormReferenceProvider;
-import com.intellij.uiDesigner.compiler.AsmCodeGenerator;
 import com.intellij.uiDesigner.impl.designSurface.GuiEditor;
 import com.intellij.uiDesigner.lw.StringDescriptor;
-import consulo.application.ApplicationManager;
-import consulo.application.CommonBundle;
 import consulo.application.progress.ProgressManager;
-import consulo.application.util.function.Processor;
 import consulo.language.editor.ui.TreeFileChooser;
 import consulo.language.editor.util.LanguageUndoUtil;
 import consulo.language.psi.PsiDocumentManager;
@@ -45,23 +41,25 @@ import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.util.IncorrectOperationException;
 import consulo.logging.Logger;
 import consulo.module.Module;
+import consulo.platform.base.localize.CommonLocalize;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.ui.ex.InputValidator;
 import consulo.ui.ex.awt.DialogWrapper;
 import consulo.ui.ex.awt.Messages;
 import consulo.ui.ex.awt.TextFieldWithBrowseButton;
+import consulo.ui.ex.awt.UIUtil;
+import consulo.uiDesigner.impl.localize.UIDesignerLocalize;
 import consulo.undoRedo.CommandProcessor;
 import consulo.util.collection.ArrayUtil;
 import consulo.virtualFileSystem.ReadonlyStatusHandler;
 import consulo.virtualFileSystem.VirtualFile;
-import org.jetbrains.annotations.NonNls;
-
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.util.*;
 
@@ -73,9 +71,7 @@ public final class StringEditorDialog extends DialogWrapper
 {
 	private static final Logger LOG = Logger.getInstance(StringEditorDialog.class);
 
-	@NonNls
 	private static final String CARD_STRING = "string";
-	@NonNls
 	private static final String CARD_BUNDLE = "bundle";
 
 	private final GuiEditor myEditor;
@@ -98,17 +94,20 @@ public final class StringEditorDialog extends DialogWrapper
 		myEditor = editor;
 
 		myForm = new MyForm();
-		setTitle(UIDesignerBundle.message("title.edit.text"));
+		setTitle(UIDesignerLocalize.titleEditText());
 		setValue(descriptor);
 
 		init(); /* run initialization proc */
 	}
 
+	@Override
 	protected String getDimensionServiceKey()
 	{
 		return getClass().getName();
 	}
 
+	@Override
+	@RequiredUIAccess
 	public JComponent getPreferredFocusedComponent()
 	{
 		if(myForm.myRbString.isSelected())
@@ -122,6 +121,7 @@ public final class StringEditorDialog extends DialogWrapper
 	}
 
 	@Override
+	@RequiredUIAccess
 	protected void doOKAction()
 	{
 		if(myForm.myRbResourceBundle.isSelected())
@@ -155,11 +155,16 @@ public final class StringEditorDialog extends DialogWrapper
 	}
 
 	@Nullable
-	public static String saveModifiedPropertyValue(final Module module, final StringDescriptor descriptor,
-												   Locale locale, final String editedValue, final PsiFile formFile)
-	{
+	@RequiredUIAccess
+	public static String saveModifiedPropertyValue(
+		Module module,
+		StringDescriptor descriptor,
+		Locale locale,
+		String editedValue,
+		PsiFile formFile
+	) {
 		PropertiesReferenceManager manager = PropertiesReferenceManager.getInstance(module.getProject());
-		final PropertiesFile propFile = manager.findPropertiesFile(module, descriptor.getDottedBundleName(), locale);
+		PropertiesFile propFile = manager.findPropertiesFile(module, descriptor.getDottedBundleName(), locale);
 		if(propFile != null)
 		{
 			IProperty propertyByKey = propFile.findPropertyByKey(descriptor.getKey());
@@ -170,13 +175,15 @@ public final class StringEditorDialog extends DialogWrapper
 				String newKeyName = null;
 				if(references.size() > 1)
 				{
-					int rc = Messages.showYesNoCancelDialog(module.getProject(), UIDesignerBundle.message("edit.text.multiple.usages",
-							propertyByKey.getUnescapedKey(), references.size()),
-							UIDesignerBundle.message("edit.text.multiple.usages.title"),
-							UIDesignerBundle.message("edit.text.change.all"),
-							UIDesignerBundle.message("edit.text.make.unique"),
-							CommonBundle.getCancelButtonText(),
-							Messages.getWarningIcon());
+					int rc = Messages.showYesNoCancelDialog(
+						module.getProject(),
+						UIDesignerLocalize.editTextMultipleUsages(propertyByKey.getUnescapedKey(), references.size()).get(),
+						UIDesignerLocalize.editTextMultipleUsagesTitle().get(),
+						UIDesignerLocalize.editTextChangeAll().get(),
+						UIDesignerLocalize.editTextMakeUnique().get(),
+						CommonLocalize.buttonCancel().get(),
+						UIUtil.getWarningIcon()
+					);
 					if(rc == 2)
 					{
 						return null;
@@ -191,79 +198,66 @@ public final class StringEditorDialog extends DialogWrapper
 					}
 				}
 				ReadonlyStatusHandler.OperationStatus operationStatus =
-						ReadonlyStatusHandler.getInstance(module.getProject()).ensureFilesWritable(propFile.getVirtualFile());
+					ReadonlyStatusHandler.getInstance(module.getProject()).ensureFilesWritable(propFile.getVirtualFile());
 				if(operationStatus.hasReadonlyFiles())
 				{
 					return null;
 				}
-				final String newKeyName1 = newKeyName;
-				CommandProcessor.getInstance().executeCommand(
-						module.getProject(),
-						new Runnable()
+				String newKeyName1 = newKeyName;
+				CommandProcessor.getInstance().newCommand()
+					.project(module.getProject())
+					.name(UIDesignerLocalize.commandUpdateProperty())
+					.inWriteAction()
+					.run(() -> {
+						LanguageUndoUtil.markPsiFileForUndo(formFile);
+
+						PsiDocumentManager.getInstance(module.getProject()).commitAllDocuments();
+						try
 						{
-							public void run()
+							if(newKeyName1 != null)
 							{
-								LanguageUndoUtil.markPsiFileForUndo(formFile);
-								ApplicationManager.getApplication().runWriteAction(new Runnable()
-								{
-									public void run()
-									{
-										PsiDocumentManager.getInstance(module.getProject()).commitAllDocuments();
-										try
-										{
-											if(newKeyName1 != null)
-											{
-												propFile.addProperty(newKeyName1, editedValue);
-											}
-											else
-											{
-												IProperty propertyByKey = propFile.findPropertyByKey(descriptor.getKey());
-												if(propertyByKey != null)
-												{
-													propertyByKey.setValue(editedValue);
-												}
-											}
-										}
-										catch(consulo.language.util.IncorrectOperationException e)
-										{
-											LOG.error(e);
-										}
-									}
-								});
+								propFile.addProperty(newKeyName1, editedValue);
 							}
-						}, UIDesignerBundle.message("command.update.property"), null);
+							else
+							{
+								IProperty prop = propFile.findPropertyByKey(descriptor.getKey());
+								if(prop != null)
+								{
+									prop.setValue(editedValue);
+								}
+							}
+						}
+						catch(IncorrectOperationException e)
+						{
+							LOG.error(e);
+						}
+					});
 				return newKeyName;
 			}
 		}
 		return null;
 	}
 
-	private static Collection<PsiReference> findPropertyReferences(final Property pproperty, consulo.module.Module module)
+	private static Collection<PsiReference> findPropertyReferences(Property property, Module module)
 	{
-		final Collection<PsiReference> references = Collections.synchronizedList(new ArrayList<PsiReference>());
+		Collection<PsiReference> references = Collections.synchronizedList(new ArrayList<>());
 		ProgressManager.getInstance().runProcessWithProgressSynchronously(
-				new Runnable()
+			() -> ReferencesSearch.search(property).forEach(psiReference -> {
+				PsiMethod method = PsiTreeUtil.getParentOfType(psiReference.getElement(), PsiMethod.class);
+				if(method == null || !AsmCodeGenerator.SETUP_METHOD_NAME.equals(method.getName()))
 				{
-					public void run()
-					{
-						ReferencesSearch.search(pproperty).forEach(new Processor<>()
-						{
-							public boolean process(PsiReference psiReference)
-							{
-								PsiMethod method = PsiTreeUtil.getParentOfType(psiReference.getElement(), PsiMethod.class);
-								if(method == null || !AsmCodeGenerator.SETUP_METHOD_NAME.equals(method.getName()))
-								{
-									references.add(psiReference);
-								}
-								return true;
-							}
-						});
-					}
-				}, UIDesignerBundle.message("edit.text.searching.references"), false, module.getProject()
+					references.add(psiReference);
+				}
+				return true;
+			}),
+			UIDesignerLocalize.editTextSearchingReferences(),
+			false,
+			module.getProject()
 		);
 		return references;
 	}
 
+	@RequiredUIAccess
 	private static String promptNewKeyName(Project project, final PropertiesFile propFile, String key)
 	{
 		String newName;
@@ -277,53 +271,53 @@ public final class StringEditorDialog extends DialogWrapper
 
 		InputValidator validator = new InputValidator()
 		{
+			@Override
+			@RequiredUIAccess
 			public boolean checkInput(String inputString)
 			{
 				return inputString.length() > 0 && propFile.findPropertyByKey(inputString) == null;
 			}
 
+			@Override
+			@RequiredUIAccess
 			public boolean canClose(String inputString)
 			{
 				return checkInput(inputString);
 			}
 		};
-		return Messages.showInputDialog(project, UIDesignerBundle.message("edit.text.unique.key.prompt"),
-				UIDesignerBundle.message("edit.text.multiple.usages.title"),
-				Messages.getQuestionIcon(), newName, validator);
+		return Messages.showInputDialog(
+			project,
+			UIDesignerLocalize.editTextUniqueKeyPrompt().get(),
+			UIDesignerLocalize.editTextMultipleUsagesTitle().get(),
+			UIUtil.getQuestionIcon(),
+			newName,
+			validator
+		);
 	}
 
-	public static boolean saveCreatedProperty(final PropertiesFile bundle, final String name, final String value,
-											  final PsiFile formFile)
+	public static boolean saveCreatedProperty(PropertiesFile bundle, String name, String value, PsiFile formFile)
 	{
 		ReadonlyStatusHandler.OperationStatus operationStatus =
-				ReadonlyStatusHandler.getInstance(bundle.getProject()).ensureFilesWritable(bundle.getVirtualFile());
+			ReadonlyStatusHandler.getInstance(bundle.getProject()).ensureFilesWritable(bundle.getVirtualFile());
 		if(operationStatus.hasReadonlyFiles())
 		{
 			return false;
 		}
-		CommandProcessor.getInstance().executeCommand(
-				bundle.getProject(),
-				new Runnable()
+		CommandProcessor.getInstance().newCommand()
+			.project(bundle.getProject())
+			.name(UIDesignerLocalize.commandCreateProperty())
+			.inWriteAction()
+			.run(() -> {
+				LanguageUndoUtil.markPsiFileForUndo(formFile);
+				try
 				{
-					public void run()
-					{
-						LanguageUndoUtil.markPsiFileForUndo(formFile);
-						ApplicationManager.getApplication().runWriteAction(new Runnable()
-						{
-							public void run()
-							{
-								try
-								{
-									bundle.addProperty(name, value);
-								}
-								catch(IncorrectOperationException e1)
-								{
-									LOG.error(e1);
-								}
-							}
-						});
-					}
-				}, UIDesignerBundle.message("command.create.property"), null);
+					bundle.addProperty(name, value);
+				}
+				catch(IncorrectOperationException e)
+				{
+					LOG.error(e);
+				}
+			});
 		return true;
 	}
 
@@ -377,6 +371,7 @@ public final class StringEditorDialog extends DialogWrapper
 		}
 	}
 
+	@Override
 	protected JComponent createCenterPanel()
 	{
 		return myForm.myPanel;
@@ -398,36 +393,24 @@ public final class StringEditorDialog extends DialogWrapper
 
 		public MyForm()
 		{
-			myRbString.addActionListener(
-					new ActionListener()
-					{
-						public void actionPerformed(ActionEvent e)
-						{
-							CardLayout cardLayout = (CardLayout) myCardHolder.getLayout();
-							cardLayout.show(myCardHolder, CARD_STRING);
-						}
-					}
-			);
+			myRbString.addActionListener(e -> {
+				CardLayout cardLayout = (CardLayout) myCardHolder.getLayout();
+				cardLayout.show(myCardHolder, CARD_STRING);
+			});
 
-			myRbResourceBundle.addActionListener(
-					new ActionListener()
+			myRbResourceBundle.addActionListener(e -> {
+				if(!myDefaultBundleInitialized)
+				{
+					myDefaultBundleInitialized = true;
+					Set<String> bundleNames = FormEditingUtil.collectUsedBundleNames(myEditor.getRootContainer());
+					if(bundleNames.size() > 0)
 					{
-						public void actionPerformed(ActionEvent e)
-						{
-							if(!myDefaultBundleInitialized)
-							{
-								myDefaultBundleInitialized = true;
-								Set<String> bundleNames = FormEditingUtil.collectUsedBundleNames(myEditor.getRootContainer());
-								if(bundleNames.size() > 0)
-								{
-									myTfBundleName.setText(ArrayUtil.toStringArray(bundleNames)[0]);
-								}
-							}
-							CardLayout cardLayout = (CardLayout) myCardHolder.getLayout();
-							cardLayout.show(myCardHolder, CARD_BUNDLE);
-						}
+						myTfBundleName.setText(bundleNames.iterator().next());
 					}
-			);
+				}
+				CardLayout cardLayout = (CardLayout) myCardHolder.getLayout();
+				cardLayout.show(myCardHolder, CARD_BUNDLE);
+			});
 
 			setupResourceBundleCard();
 		}
@@ -438,6 +421,8 @@ public final class StringEditorDialog extends DialogWrapper
 			myTfBundleName.registerKeyboardAction(
 					new AbstractAction()
 					{
+						@Override
+						@RequiredUIAccess
 						public void actionPerformed(ActionEvent e)
 						{
 							myTfBundleName.getButton().doClick();
@@ -447,42 +432,41 @@ public final class StringEditorDialog extends DialogWrapper
 					JComponent.WHEN_IN_FOCUSED_WINDOW
 			);
 
-			myTfBundleName.addActionListener(
-					new ActionListener()
-					{
-						public void actionPerformed(ActionEvent e)
-						{
-							Project project = myEditor.getProject();
-							String bundleNameText = myTfBundleName.getText().replace('/', '.');
-							PropertiesFile file = PropertiesUtil.getPropertiesFile(bundleNameText, myEditor.getModule(), myLocale);
-							PsiFile initialPropertiesFile = file == null ? null : file.getContainingFile();
-							GlobalSearchScope moduleScope = GlobalSearchScope.moduleWithDependenciesScope(myEditor.getModule());
-							TreeFileChooser fileChooser = TreeClassChooserFactory.getInstance(project).createFileChooser(UIDesignerBundle.message("title.choose.properties.file"),
-									initialPropertiesFile, PropertiesFileType.INSTANCE,
-									file1 -> {
-										VirtualFile virtualFile = file1.getVirtualFile();
-										return virtualFile != null && moduleScope.contains(virtualFile);
-									});
-							fileChooser.showDialog();
-							PropertiesFile propertiesFile = (PropertiesFile) fileChooser.getSelectedFile();
-							if(propertiesFile == null)
-							{
-								return;
-							}
-							String bundleName = FormReferenceProvider.getBundleName(propertiesFile);
-							if(bundleName == null)
-							{
-								return;
-							}
-							myTfBundleName.setText(bundleName);
-						}
+			myTfBundleName.addActionListener(e -> {
+				Project project = myEditor.getProject();
+				String bundleNameText = myTfBundleName.getText().replace('/', '.');
+				PropertiesFile file = PropertiesUtil.getPropertiesFile(bundleNameText, myEditor.getModule(), myLocale);
+				PsiFile initialPropertiesFile = file == null ? null : file.getContainingFile();
+				GlobalSearchScope moduleScope = GlobalSearchScope.moduleWithDependenciesScope(myEditor.getModule());
+				TreeFileChooser fileChooser = TreeClassChooserFactory.getInstance(project).createFileChooser(
+					UIDesignerLocalize.titleChoosePropertiesFile().get(),
+					initialPropertiesFile,
+					PropertiesFileType.INSTANCE,
+					thisFile -> {
+						VirtualFile virtualFile = thisFile.getVirtualFile();
+						return virtualFile != null && moduleScope.contains(virtualFile);
 					}
-			);
+				);
+				fileChooser.showDialog();
+				PropertiesFile propertiesFile = (PropertiesFile) fileChooser.getSelectedFile();
+				if(propertiesFile == null)
+				{
+					return;
+				}
+				String bundleName = FormReferenceProvider.getBundleName(propertiesFile);
+				if(bundleName == null)
+				{
+					return;
+				}
+				myTfBundleName.setText(bundleName);
+			});
 
 			// Enable keyboard pressing
 			myTfKey.registerKeyboardAction(
 					new AbstractAction()
 					{
+						@Override
+						@RequiredUIAccess
 						public void actionPerformed(ActionEvent e)
 						{
 							myTfKey.getButton().doClick();
@@ -492,57 +476,51 @@ public final class StringEditorDialog extends DialogWrapper
 					JComponent.WHEN_IN_FOCUSED_WINDOW
 			);
 
-			myTfKey.addActionListener(
-					new ActionListener()
-					{
-						public void actionPerformed(ActionEvent e)
-						{
-							// 1. Check that bundle exist. Otherwise we cannot show key chooser
-							String bundleName = myTfBundleName.getText();
-							if(bundleName.length() == 0)
-							{
-								Messages.showErrorDialog(
-										UIDesignerBundle.message("error.specify.bundle.name"),
-										CommonBundle.getErrorTitle()
-								);
-								return;
-							}
-							PropertiesReferenceManager manager = PropertiesReferenceManager.getInstance(myEditor.getProject());
-							PropertiesFile bundle = manager.findPropertiesFile(myEditor.getModule(), bundleName.replace('/', '.'), myLocale);
-							if(bundle == null)
-							{
-								Messages.showErrorDialog(
-										UIDesignerBundle.message("error.bundle.does.not.exist", bundleName),
-										CommonBundle.getErrorTitle()
-								);
-								return;
-							}
+			myTfKey.addActionListener(e -> {
+				// 1. Check that bundle exist. Otherwise we cannot show key chooser
+				String bundleName = myTfBundleName.getText();
+				if(bundleName.length() == 0)
+				{
+					Messages.showErrorDialog(
+						UIDesignerLocalize.errorSpecifyBundleName().get(),
+						CommonLocalize.titleError().get()
+					);
+					return;
+				}
+				PropertiesReferenceManager manager = PropertiesReferenceManager.getInstance(myEditor.getProject());
+				PropertiesFile bundle = manager.findPropertiesFile(myEditor.getModule(), bundleName.replace('/', '.'), myLocale);
+				if(bundle == null)
+				{
+					Messages.showErrorDialog(
+						UIDesignerLocalize.errorBundleDoesNotExist(bundleName).get(),
+						CommonLocalize.titleError().get()
+					);
+					return;
+				}
 
-							// 2. Show key chooser
-							KeyChooserDialog dialog = new KeyChooserDialog(
-									myTfKey,
-									bundle,
-									bundleName,
-									myTfKey.getText(), // key to preselect
-									myEditor
-							);
-							dialog.show();
-							if(!dialog.isOK())
-							{
-								return;
-							}
+				// 2. Show key chooser
+				KeyChooserDialog dialog = new KeyChooserDialog(
+						myTfKey,
+						bundle,
+						bundleName,
+						myTfKey.getText(), // key to preselect
+						myEditor
+				);
+				dialog.show();
+				if(!dialog.isOK())
+				{
+					return;
+				}
 
-							// 3. Apply new key/value
-							StringDescriptor descriptor = dialog.getDescriptor();
-							if(descriptor == null)
-							{
-								return;
-							}
-							myTfKey.setText(descriptor.getKey());
-							myTfRbValue.setText(descriptor.getResolvedValue());
-						}
-					}
-			);
+				// 3. Apply new key/value
+				StringDescriptor descriptor = dialog.getDescriptor();
+				if(descriptor == null)
+				{
+					return;
+				}
+				myTfKey.setText(descriptor.getKey());
+				myTfRbValue.setText(descriptor.getResolvedValue());
+			});
 		}
 
 		public void showStringDescriptor(@Nullable StringDescriptor descriptor)
