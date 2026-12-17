@@ -23,17 +23,17 @@ import com.intellij.lang.properties.psi.PropertiesFile;
 import com.intellij.uiDesigner.compiler.Utils;
 import com.intellij.uiDesigner.core.UIFormXmlConstants;
 import com.intellij.uiDesigner.impl.GuiFormFileType;
-import consulo.application.ApplicationManager;
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
+import consulo.application.ReadAction;
 import consulo.application.util.CachedValue;
 import consulo.application.util.CachedValueProvider;
 import consulo.application.util.CachedValuesManager;
-import consulo.application.util.function.Computable;
 import consulo.document.util.TextRange;
 import consulo.language.plain.psi.PsiPlainTextFile;
 import consulo.language.psi.*;
 import consulo.language.psi.resolve.PsiReferenceProcessor;
 import consulo.language.psi.scope.GlobalSearchScope;
-import consulo.language.util.ModuleUtilCore;
 import consulo.language.util.ProcessingContext;
 import consulo.module.Module;
 import consulo.project.Project;
@@ -44,12 +44,10 @@ import consulo.xml.language.psi.XmlAttribute;
 import consulo.xml.language.psi.XmlAttributeValue;
 import consulo.xml.language.psi.XmlFile;
 import consulo.xml.language.psi.XmlTag;
-import org.jetbrains.annotations.NonNls;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -70,17 +68,16 @@ public class FormReferenceProvider extends PsiReferenceProvider
   private static final Key<CachedValue<CachedFormData>> CACHED_DATA = Key.create("Cached form reference");
 
   @Nonnull
+  @Override
   public PsiReference[] getReferencesByElement(@Nonnull PsiElement element, @Nonnull ProcessingContext context) {
-    if (element instanceof PsiPlainTextFile) {
-      PsiPlainTextFile plainTextFile = (PsiPlainTextFile) element;
-      if (plainTextFile.getFileType().equals(GuiFormFileType.INSTANCE)) {
-        return getCachedData(plainTextFile).myReferences;
-      }
+    if (element instanceof PsiPlainTextFile plainTextFile && plainTextFile.getFileType().equals(GuiFormFileType.INSTANCE)) {
+      return getCachedData(plainTextFile).myReferences;
     }
     return PsiReference.EMPTY_ARRAY;
   }
 
   @Nullable
+  @RequiredReadAction
   public static PsiFile getFormFile(PsiField field) {
     PsiReference ref = getFormReference(field);
     if (ref != null) {
@@ -90,13 +87,12 @@ public class FormReferenceProvider extends PsiReferenceProvider
   }
 
   @Nullable
+  @RequiredReadAction
   public static PsiReference getFormReference(PsiField field) {
     PsiClass containingClass = field.getContainingClass();
     if (containingClass != null && containingClass.getQualifiedName() != null) {
-      List<PsiFile> forms = FormClassIndex.findFormsBoundToClass(containingClass);
-      for (PsiFile formFile : forms) {
-        PsiReference[] refs = formFile.getReferences();
-        for (PsiReference ref : refs) {
+      for (PsiFile formFile : FormClassIndex.findFormsBoundToClass(containingClass)) {
+        for (PsiReference ref : formFile.getReferences()) {
           if (ref.isReferenceTo(field)) {
             return ref;
           }
@@ -113,31 +109,32 @@ public class FormReferenceProvider extends PsiReferenceProvider
     return typeRangePair != null? typeRangePair.getFirst() : null;
   }
 
+  @RequiredWriteAction
   public static void setGUIComponentType(PsiPlainTextFile file, String fieldName, String typeText) {
     Map<String, Pair<PsiType, TextRange>> fieldNameToTypeMap = getCachedData(file).myFieldNameToTypeMap;
     Pair<PsiType, TextRange> typeRangePair = fieldNameToTypeMap.get(fieldName);
     if (typeRangePair != null) {
       TextRange range = typeRangePair.getSecond();
       if (range != null) {
-        PsiDocumentManager.getInstance(file.getProject()).getDocument(file).replaceString(range.getStartOffset(), range.getEndOffset(), typeText);
+        PsiDocumentManager.getInstance(file.getProject()).getDocument(file)
+          .replaceString(range.getStartOffset(), range.getEndOffset(), typeText);
       }
     }
   }
 
-  private static void processReferences(final PsiPlainTextFile file, final PsiReferenceProcessor processor) {
-    final Project project = file.getProject();
-    final XmlTag rootTag = ApplicationManager.getApplication().runReadAction(new Computable<XmlTag>() {
-      public XmlTag compute() {
-        XmlFile xmlFile = (XmlFile) PsiFileFactory.getInstance(project).createFileFromText("a.xml", XmlFileType.INSTANCE, file.getText());
-        return xmlFile.getRootTag();
-      }
+  @RequiredReadAction
+  private static void processReferences(PsiPlainTextFile file, PsiReferenceProcessor processor) {
+    Project project = file.getProject();
+    XmlTag rootTag = ReadAction.compute(() -> {
+      XmlFile xmlFile = (XmlFile) PsiFileFactory.getInstance(project).createFileFromText("a.xml", XmlFileType.INSTANCE, file.getText());
+      return xmlFile.getRootTag();
     });
 
     if (rootTag == null || !Utils.FORM_NAMESPACE.equals(rootTag.getNamespace())) {
       return;
     }
 
-    @NonNls String name = rootTag.getName();
+    String name = rootTag.getName();
     if (!"form".equals(name)){
       return;
     }
@@ -152,7 +149,8 @@ public class FormReferenceProvider extends PsiReferenceProvider
         return;
       }
       String className = valueElement.getValue().replace('$','.');
-      PsiReference[] referencesByString = new JavaClassReferenceProvider().getReferencesByString(className, file, valueElement.getTextRange().getStartOffset() + 1);
+      PsiReference[] referencesByString = new JavaClassReferenceProvider()
+        .getReferencesByString(className, file, valueElement.getTextRange().getStartOffset() + 1);
       if(referencesByString.length < 1){
         // There are no references there
         return;
@@ -163,20 +161,18 @@ public class FormReferenceProvider extends PsiReferenceProvider
       classReference = referencesByString[referencesByString.length - 1];
     }
 
-    final PsiReference finalClassReference = classReference;
-    ApplicationManager.getApplication().runReadAction(new Runnable() {
-      public void run() {
-        processReferences(rootTag, finalClassReference, file, processor);
-      }
-    });
+    PsiReference finalClassReference = classReference;
+    ReadAction.run(() -> processReferences(rootTag, finalClassReference, file, processor));
   }
 
+  @RequiredReadAction
   private static TextRange getValueRange(XmlAttribute classToBind) {
     XmlAttributeValue valueElement = classToBind.getValueElement();
     TextRange textRange = valueElement.getTextRange();
     return new TextRange(textRange.getStartOffset() + 1, textRange.getEndOffset() - 1); // skip " "
   }
 
+  @RequiredReadAction
   private static void processReferences(XmlTag tag,
                                         PsiReference classReference,
                                         PsiPlainTextFile file,
@@ -214,7 +210,8 @@ public class FormReferenceProvider extends PsiReferenceProvider
     {
       if (clsAttribute != null) {
         JavaClassReferenceProvider provider = new JavaClassReferenceProvider();
-        PsiReference[] referencesByString = provider.getReferencesByString(classNameStr, file, clsAttribute.getValueElement().getTextRange().getStartOffset() + 1);
+        PsiReference[] referencesByString =
+          provider.getReferencesByString(classNameStr, file, clsAttribute.getValueElement().getTextRange().getStartOffset() + 1);
         if(referencesByString.length < 1){
           // There are no references there
           return;
@@ -243,6 +240,7 @@ public class FormReferenceProvider extends PsiReferenceProvider
     }
   }
 
+  @RequiredReadAction
   private static void processResourceBundleFileReferences(PsiPlainTextFile file,
                                                           PsiReferenceProcessor processor,
                                                           XmlAttribute titleBundleAttribute) {
@@ -250,9 +248,8 @@ public class FormReferenceProvider extends PsiReferenceProvider
     processor.execute(new ResourceBundleFileReference(file, getValueRange(titleBundleAttribute)));
   }
 
-  private static void processPackageReferences(PsiPlainTextFile file,
-                                               PsiReferenceProcessor processor,
-                                               XmlAttribute attribute) {
+  @RequiredReadAction
+  private static void processPackageReferences(PsiPlainTextFile file, PsiReferenceProcessor processor, XmlAttribute attribute) {
     TextRange valueRange = getValueRange(attribute);
     String value = attribute.getValue();
     int pos=-1;
@@ -265,6 +262,7 @@ public class FormReferenceProvider extends PsiReferenceProvider
     }
   }
 
+  @RequiredReadAction
   private static void processNestedFormReference(XmlTag tag, PsiReferenceProcessor processor, PsiPlainTextFile file) {
     XmlAttribute formFileAttribute = tag.getAttribute(UIFormXmlConstants.ATTRIBUTE_FORM_FILE, null);
     if (formFileAttribute != null) {
@@ -273,6 +271,7 @@ public class FormReferenceProvider extends PsiReferenceProvider
     }
   }
 
+  @RequiredReadAction
   private static void processButtonGroupReference(XmlTag tag, PsiReferenceProcessor processor, PsiPlainTextFile file,
                                                   PsiReference classReference) {
     XmlAttribute boundAttribute = tag.getAttribute(UIFormXmlConstants.ATTRIBUTE_BOUND, null);
@@ -282,39 +281,33 @@ public class FormReferenceProvider extends PsiReferenceProvider
     }
   }
 
-  private static void processPropertyReference(final XmlTag tag, PsiReferenceProcessor processor, final PsiPlainTextFile file,
-                                               final String className) {
-    final XmlAttribute valueAttribute = tag.getAttribute(UIFormXmlConstants.ATTRIBUTE_VALUE, null);
+  @RequiredReadAction
+  private static void processPropertyReference(XmlTag tag, PsiReferenceProcessor processor, PsiPlainTextFile file, String className) {
+    XmlAttribute valueAttribute = tag.getAttribute(UIFormXmlConstants.ATTRIBUTE_VALUE, null);
     if (valueAttribute != null) {
-      PsiReference reference = ApplicationManager.getApplication().runReadAction(new Computable<PsiReference>() {
-        @Nullable
-        public PsiReference compute() {
-          JavaPsiFacade psiFacade = JavaPsiFacade.getInstance(file.getProject());
-          Module module = ModuleUtilCore.findModuleForPsiElement(file);
-          if (module == null) return null;
-          GlobalSearchScope scope = GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, false);
-          PsiClass psiClass = psiFacade.findClass(className, scope);
-          if (psiClass != null) {
-            PsiMethod getter = PropertyUtil.findPropertyGetter(psiClass, tag.getName(), false, true);
-            if (getter != null) {
-              PsiType returnType = getter.getReturnType();
-              if (returnType instanceof PsiClassType) {
-                PsiClassType propClassType = (PsiClassType)returnType;
-                PsiClass propClass = propClassType.resolve();
-                if (propClass != null) {
-                  if (propClass.isEnum()) {
-                    return new FormEnumConstantReference(file, getValueRange(valueAttribute), propClassType);
-                  }
-                  PsiClass iconClass = psiFacade.findClass("javax.swing.Icon", scope);
-                  if (iconClass != null && InheritanceUtil.isInheritorOrSelf(propClass, iconClass, true)) {
-                    return new ResourceFileReference(file, getValueRange(valueAttribute));
-                  }
-                }
+      PsiReference reference = ReadAction.compute(() -> {
+        JavaPsiFacade psiFacade = JavaPsiFacade.getInstance(file.getProject());
+        Module module = file.getModule();
+        if (module == null) return null;
+        GlobalSearchScope scope = GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, false);
+        PsiClass psiClass = psiFacade.findClass(className, scope);
+        if (psiClass != null) {
+          PsiMethod getter = PropertyUtil.findPropertyGetter(psiClass, tag.getName(), false, true);
+          if (getter != null && getter.getReturnType() instanceof PsiClassType propClassType) {
+            PsiClass propClass = propClassType.resolve();
+            if (propClass != null) {
+              if (propClass.isEnum()) {
+                return new FormEnumConstantReference(file, getValueRange(valueAttribute), propClassType);
+              }
+              PsiClass iconClass = psiFacade.findClass("javax.swing.Icon", scope);
+              if (iconClass != null && InheritanceUtil.isInheritorOrSelf(propClass, iconClass, true)) {
+                return new ResourceFileReference(file, getValueRange(valueAttribute));
               }
             }
           }
-          return null;
-      }});
+        }
+        return null;
+      });
       if (reference != null) {
         if (reference instanceof ResourceFileReference) {
           processPackageReferences(file, processor, valueAttribute);
@@ -342,7 +335,7 @@ public class FormReferenceProvider extends PsiReferenceProvider
     //noinspection NonConstantStringShouldBeStringBuffer
     String bundleName = propertiesFile.getResourceBundle().getBaseName();
 
-    if (packageName.length() > 0) {
+    if (!packageName.isEmpty()) {
       bundleName = packageName + '.' + bundleName;
     }
     bundleName = bundleName.replace('.', '/');
@@ -355,11 +348,13 @@ public class FormReferenceProvider extends PsiReferenceProvider
     if(data == null) {
       data = CachedValuesManager.getManager(element.getProject()).createCachedValue(new CachedValueProvider<CachedFormData>() {
         final Map<String, Pair<PsiType, TextRange>> map = new HashMap<>();
+        @Override
+        @RequiredReadAction
         public Result<CachedFormData> compute() {
           PsiReferenceProcessor.CollectElements processor = new PsiReferenceProcessor.CollectElements() {
+            @Override
             public boolean execute(PsiReference ref) {
-              if (ref instanceof FieldFormReference) {
-                FieldFormReference fieldRef = ((FieldFormReference)ref);
+              if (ref instanceof FieldFormReference fieldRef) {
                 String componentClassName = fieldRef.getComponentClassName();
                 if (componentClassName != null) {
                   PsiClassType type = JavaPsiFacade.getInstance(element.getProject()).getElementFactory()
@@ -387,7 +382,6 @@ public class FormReferenceProvider extends PsiReferenceProvider
   }
 
   @Nonnull
-  @NonNls
   public String getComponentName() {
     return "FormReferenceProvider";
   }
