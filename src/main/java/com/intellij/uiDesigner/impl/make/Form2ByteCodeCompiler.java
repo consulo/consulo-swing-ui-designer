@@ -30,8 +30,7 @@ import com.intellij.uiDesigner.impl.GuiFormFileType;
 import com.intellij.uiDesigner.lw.CompiledClassPropertiesProvider;
 import com.intellij.uiDesigner.lw.LwRootContainer;
 import consulo.annotation.component.ExtensionImpl;
-import consulo.application.ApplicationManager;
-import consulo.application.util.function.Computable;
+import consulo.application.ReadAction;
 import consulo.compiler.ClassInstrumentingCompiler;
 import consulo.compiler.CompileContext;
 import consulo.compiler.CompileContextEx;
@@ -155,7 +154,7 @@ public final class Form2ByteCodeCompiler implements ClassInstrumentingCompiler {
 
         List<ProcessingItem> items = new ArrayList<>();
 
-        ApplicationManager.getApplication().runReadAction(() -> {
+        ReadAction.run(() -> {
             CompileScope scope = context.getCompileScope();
             CompileScope projectScope = CompilerManager.getInstance(project).createProjectCompileScope();
 
@@ -375,7 +374,7 @@ public final class Form2ByteCodeCompiler implements ClassInstrumentingCompiler {
                     VirtualFile formFile = item.getFormFile();
                     context.getProgressIndicator().setText2(LocalizeValue.of(formFile.getPresentableUrl()));
 
-                    String text = ApplicationManager.getApplication().runReadAction((Computable<String>) () -> {
+                    String text = ReadAction.compute(() -> {
                         if (!belongsToCompileScope(context, formFile, item.getClassToBindFQname())) {
                             return null;
                         }
@@ -440,7 +439,7 @@ public final class Form2ByteCodeCompiler implements ClassInstrumentingCompiler {
                         new InstrumenterClassWriter(isJdk6(module) ? ClassWriter.COMPUTE_FRAMES : ClassWriter.COMPUTE_MAXS, finder),
                         designerConfiguration.USE_JB_SCALING
                     );
-                    ApplicationManager.getApplication().runReadAction(() -> codeGenerator.patchFile(classFile.toFile()));
+                    ReadAction.run(() -> codeGenerator.patchFile(classFile.toFile()));
                     FormErrorInfo[] errors = codeGenerator.getErrors();
                     FormErrorInfo[] warnings = codeGenerator.getWarnings();
                     for (FormErrorInfo warning : warnings) {
@@ -526,13 +525,13 @@ public final class Form2ByteCodeCompiler implements ClassInstrumentingCompiler {
     private static final class MyInstrumentationItem implements ProcessingItem {
         private final Path myClassFile;
         private final VirtualFile myFormFile;
-        private final String myClassToBindFQname;
+        private final String myClassToBindFQName;
         private final TimestampValidityState myState;
 
-        private MyInstrumentationItem(Path classFile, VirtualFile formFile, String classToBindFQname) {
+        private MyInstrumentationItem(Path classFile, VirtualFile formFile, String classToBindFQName) {
             myClassFile = classFile;
             myFormFile = formFile;
-            myClassToBindFQname = classToBindFQname;
+            myClassToBindFQName = classToBindFQName;
             myState = new TimestampValidityState(CompilerUtil.lastModified(formFile.toNioPath()));
         }
 
@@ -546,7 +545,7 @@ public final class Form2ByteCodeCompiler implements ClassInstrumentingCompiler {
         }
 
         public String getClassToBindFQname() {
-            return myClassToBindFQname;
+            return myClassToBindFQName;
         }
 
         @Override
