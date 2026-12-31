@@ -71,7 +71,7 @@
 			<separator/>
 			<reference ref="VersionControlsGroup"/>
 			<separator/>
-			<reference ref="AddToFavorites"/>
+			<reference ref="popup@ExpandableBookmarkContextMenu"/>
 			<separator/>
 		</group>
 
@@ -102,7 +102,7 @@
 
 		<group id="GuiDesigner.PaletteComponentPopupMenu">
 			<action id="GuiDesigner.AddComponent" class="com.intellij.uiDesigner.impl.palette.AddComponentAction">
-				<add-to-group group-id="ProjectViewPopupMenu" anchor="after" relative-to-action="AddToFavorites"/>
+				<add-to-group group-id="ProjectViewPopupMenu" anchor="after" relative-to-action="popup@ExpandableBookmarkContextMenu"/>
 			</action>
 			<action id="GuiDesigner.EditComponent" class="com.intellij.uiDesigner.impl.palette.EditComponentAction">
 				<keyboard-shortcut first-keystroke="F2" keymap="$default"/>

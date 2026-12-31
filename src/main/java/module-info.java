@@ -8,7 +8,7 @@ open module com.intellij.uiDesigner
     requires consulo.application.content.api;
     requires consulo.application.ui.api;
     requires consulo.base.icon.library;
-    requires consulo.bookmark.ui.view.api;
+    requires consulo.bookmark.api;
     requires consulo.code.editor.api;
     requires consulo.color.scheme.api;
     requires consulo.compiler.api;
