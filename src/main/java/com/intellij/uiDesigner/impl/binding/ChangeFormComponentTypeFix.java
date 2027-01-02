@@ -19,12 +19,11 @@ import com.intellij.java.language.psi.PsiClass;
 import com.intellij.java.language.psi.PsiClassType;
 import com.intellij.java.language.psi.PsiType;
 import com.intellij.java.language.psi.util.ClassUtil;
-import consulo.codeEditor.Editor;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.plain.psi.PsiPlainTextFile;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.project.Project;
 import consulo.ui.annotation.RequiredUIAccess;
@@ -36,7 +35,7 @@ import jakarta.annotation.Nonnull;
  * @author Eugene Zhuravlev
  * @since 2005-06-15
  */
-public class ChangeFormComponentTypeFix implements SyntheticIntentionAction {
+public class ChangeFormComponentTypeFix implements LocalQuickFix {
     private final PsiPlainTextFile myFormFile;
     private final String myFieldName;
     private final String myComponentTypeToSet;
@@ -60,21 +59,22 @@ public class ChangeFormComponentTypeFix implements SyntheticIntentionAction {
 
     @Override
     @Nonnull
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return JavaQuickFixLocalize.uidesignerChangeGuiComponentType();
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return true;
     }
 
     @Override
     @RequiredUIAccess
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
+        PsiFile file = descriptor.getFile();
         CommandProcessor.getInstance().newCommand()
             .project(file.getProject())
-            .name(getText())
+            .name(getName())
             .run(() -> {
                 ReadonlyStatusHandler readOnlyHandler = ReadonlyStatusHandler.getInstance(myFormFile.getProject());
                 ReadonlyStatusHandler.OperationStatus status = readOnlyHandler.ensureFilesWritable(myFormFile.getVirtualFile());

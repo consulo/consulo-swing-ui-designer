@@ -21,16 +21,15 @@ import com.intellij.java.language.psi.PsiField;
 import com.intellij.java.language.psi.PsiType;
 import consulo.annotation.access.RequiredReadAction;
 import consulo.annotation.access.RequiredWriteAction;
-import consulo.codeEditor.Editor;
 import consulo.language.editor.FileModificationService;
 import consulo.language.editor.annotation.Annotation;
 import consulo.language.editor.annotation.AnnotationHolder;
 import consulo.language.editor.annotation.Annotator;
-import consulo.language.editor.intention.IntentionAction;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.plain.psi.PsiPlainTextFile;
 import consulo.language.psi.PsiElement;
 import consulo.language.psi.PsiFile;
-import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
 import consulo.logging.Logger;
 import consulo.project.Project;
@@ -88,21 +87,21 @@ public class FormClassAnnotator implements Annotator {
     if (field.hasInitializer()) {
       holder.newWarn(UIDesignerLocalize.fieldIsOverwrittenByGeneratedCode(StringUtil.notNullize(field.getName())))
         .range(field.getInitializer())
-        .withFix(new IntentionAction() {
+        .withFix(new LocalQuickFix() {
           @Nonnull
           @Override
-          public LocalizeValue getText() {
+          public LocalizeValue getName() {
             return UIDesignerLocalize.fieldIsOverwrittenByGeneratedCode(field.getName());
           }
 
           @Override
-          public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+          public boolean isAvailable(ProblemDescriptor descriptor) {
             return field.getInitializer() != null;
           }
 
           @Override
           @RequiredWriteAction
-          public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+          public void applyFix(Project project, ProblemDescriptor descriptor) {
             if (!FileModificationService.getInstance().preparePsiElementForWrite(field)) return;
             PsiExpression initializer = Objects.requireNonNull(field.getInitializer());
             initializer.delete();

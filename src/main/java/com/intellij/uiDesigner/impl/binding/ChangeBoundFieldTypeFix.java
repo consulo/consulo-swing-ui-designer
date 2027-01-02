@@ -20,11 +20,10 @@ import com.intellij.java.language.psi.PsiField;
 import com.intellij.java.language.psi.PsiType;
 import consulo.application.ApplicationManager;
 import consulo.application.CommonBundle;
-import consulo.codeEditor.Editor;
 import consulo.java.analysis.impl.JavaQuickFixBundle;
 import consulo.java.analysis.impl.localize.JavaQuickFixLocalize;
-import consulo.language.editor.intention.SyntheticIntentionAction;
-import consulo.language.psi.PsiFile;
+import consulo.language.editor.inspection.LocalQuickFix;
+import consulo.language.editor.inspection.ProblemDescriptor;
 import consulo.language.psi.PsiManager;
 import consulo.language.util.IncorrectOperationException;
 import consulo.localize.LocalizeValue;
@@ -37,7 +36,7 @@ import jakarta.annotation.Nonnull;
  * @author Eugene Zhuravlev
  * Date: Jun 15, 2005
  */
-public class ChangeBoundFieldTypeFix implements SyntheticIntentionAction {
+public class ChangeBoundFieldTypeFix implements LocalQuickFix {
     private final PsiField myField;
     private final PsiType myTypeToSet;
 
@@ -48,17 +47,17 @@ public class ChangeBoundFieldTypeFix implements SyntheticIntentionAction {
 
     @Override
     @Nonnull
-    public LocalizeValue getText() {
+    public LocalizeValue getName() {
         return JavaQuickFixLocalize.uidesignerChangeBoundFieldType();
     }
 
     @Override
-    public boolean isAvailable(@Nonnull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(ProblemDescriptor descriptor) {
         return true;
     }
 
     @Override
-    public void invoke(@Nonnull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void applyFix(Project project, ProblemDescriptor descriptor) {
         CommandProcessor.getInstance().executeCommand(myField.getProject(), new Runnable() {
             @Override
             public void run() {
@@ -76,7 +75,7 @@ public class ChangeBoundFieldTypeFix implements SyntheticIntentionAction {
                     });
                 }
             }
-        }, getText().get(), null);
+        }, getName().get(), null);
     }
 
     @Override
